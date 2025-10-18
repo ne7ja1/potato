@@ -1,0 +1,1443 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>M3U8直播播放器 - 优化版</title>
+    <style>
+        /* 原有样式保持不变 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        header {
+            text-align: center;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+        
+        .subtitle {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+        
+        .main-content {
+            display: flex;
+            gap: 20px;
+            min-height: 600px;
+        }
+        
+        .player-section {
+            flex: 3;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        .address-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 300px;
+            max-width: 400px;
+        }
+        
+        .video-container {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 56.25%; /* 16:9 宽高比 */
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+        }
+        
+        #videoPlayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: contain;
+        }
+        
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+        
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #ff5722;
+            animation: spin 1s ease-in-out infinite;
+            margin-bottom: 15px;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .loading-controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+        }
+        
+        .loading-controls button {
+            padding: 8px 16px;
+            background: #2196f3;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background 0.3s;
+        }
+        
+        .loading-controls button:hover {
+            background: #1976d2;
+        }
+        
+        .loading-controls button.cancel {
+            background: #f44336;
+        }
+        
+        .loading-controls button.cancel:hover {
+            background: #d32f2f;
+        }
+        
+        .controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.7);
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            transform: translateY(100%);
+            transition: transform 0.3s ease;
+            z-index: 5;
+        }
+        
+        .video-container:hover .controls {
+            transform: translateY(0);
+        }
+        
+        .play-btn, .fullscreen-btn, .skip-btn {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.2rem;
+            cursor: pointer;
+            padding: 5px 10px;
+            border-radius: 5px;
+            transition: background 0.3s;
+        }
+        
+        .play-btn:hover, .fullscreen-btn:hover, .skip-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .progress-container {
+            flex-grow: 1;
+            margin: 0 15px;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            cursor: pointer;
+            position: relative;
+        }
+        
+        .progress-bar {
+            height: 100%;
+            background: #ff5722;
+            border-radius: 10px;
+            width: 0%;
+        }
+        
+        .volume-container {
+            display: flex;
+            align-items: center;
+            margin-right: 15px;
+        }
+        
+        .volume-slider {
+            width: 80px;
+            margin-left: 10px;
+        }
+        
+        .skip-container {
+            display: flex;
+            align-items: center;
+            margin-right: 15px;
+        }
+        
+        .address-list-container {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .address-list-container h3 {
+            margin-bottom: 15px;
+            color: #ff9800;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            padding-bottom: 5px;
+        }
+        
+        .address-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .address-controls button {
+            padding: 8px 15px;
+            background: #2196f3;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background 0.3s;
+        }
+        
+        .address-controls button:hover {
+            background: #1976d2;
+        }
+        
+        .address-controls button.clear {
+            background: #f44336;
+        }
+        
+        .address-controls button.clear:hover {
+            background: #d32f2f;
+        }
+        
+        .address-controls button.export {
+            background: #4caf50;
+        }
+        
+        .address-controls button.export:hover {
+            background: #388e3c;
+        }
+        
+        .address-controls button.export-valid {
+            background: #9c27b0;
+        }
+        
+        .address-controls button.export-valid:hover {
+            background: #7b1fa2;
+        }
+        
+        .address-controls button.export-marked {
+            background: #ff9800;
+        }
+        
+        .address-controls button.export-marked:hover {
+            background: #f57c00;
+        }
+        
+        .address-controls button.import-file {
+            background: #607d8b;
+        }
+        
+        .address-controls button.import-file:hover {
+            background: #455a64;
+        }
+        
+        .file-input-container {
+            position: relative;
+            display: inline-block;
+        }
+        
+        .file-input-container input[type="file"] {
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        
+        .export-options {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+        }
+        
+        .export-options label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        
+        #addressTextarea {
+            width: 100%;
+            height: 100px;
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            background: rgba(255, 255, 255, 0.9);
+            resize: vertical;
+            margin-bottom: 15px;
+        }
+        
+        .address-list {
+            flex-grow: 1;
+            overflow-y: auto;
+            border-radius: 5px;
+            background: rgba(0, 0, 0, 0.2);
+            min-height: 200px;
+            max-height: 500px; /* 限制最大高度，确保滚动效果 */
+            scrollbar-width: thin; /* Firefox */
+            scrollbar-color: rgba(255, 152, 0, 0.5) rgba(0, 0, 0, 0.2); /* Firefox */
+        }
+        
+        /* 自定义滚动条样式 - Webkit浏览器 */
+        .address-list::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        .address-list::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+        }
+        
+        .address-list::-webkit-scrollbar-thumb {
+            background: rgba(255, 152, 0, 0.5);
+            border-radius: 4px;
+        }
+        
+        .address-list::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 152, 0, 0.7);
+        }
+        
+        .address-item {
+            padding: 10px 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .address-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .address-item.active {
+            background: rgba(255, 152, 0, 0.3);
+            border-left: 3px solid #ff9800;
+        }
+        
+        .address-item.valid {
+            border-left: 3px solid #4caf50;
+        }
+        
+        .address-item.active.valid {
+            border-left: 3px solid #ff9800;
+            background: rgba(255, 152, 0, 0.3);
+        }
+        
+        .address-item.error {
+            border-left: 3px solid #f44336;
+        }
+        
+        .address-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 5px;
+        }
+        
+        .address-text {
+            flex-grow: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            margin-right: 10px;
+        }
+        
+        .address-actions {
+            display: flex;
+            gap: 5px;
+        }
+        
+        .address-actions button {
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.7);
+            cursor: pointer;
+            padding: 3px 5px;
+            border-radius: 3px;
+            transition: all 0.2s;
+        }
+        
+        .address-actions button:hover {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+        }
+        
+        .address-details {
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.7);
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .valid-indicator {
+            color: #4caf50;
+            margin-right: 5px;
+        }
+        
+        .error-indicator {
+            color: #f44336;
+            margin-right: 5px;
+        }
+        
+        .extracted-url {
+            color: #ff9800;
+            font-style: italic;
+        }
+        
+        .no-url {
+            color: #f44336;
+        }
+        
+        .status {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+            font-weight: bold;
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .status.playing {
+            background: rgba(76, 175, 80, 0.3);
+            color: #a5d6a7;
+        }
+        
+        .status.error {
+            background: rgba(244, 67, 54, 0.3);
+            color: #ef9a9a;
+        }
+        
+        .status.loading {
+            background: rgba(33, 150, 243, 0.3);
+            color: #90caf9;
+        }
+        
+        .info-section {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        .info-row {
+            display: flex;
+            gap: 20px;
+        }
+        
+        .info-box {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        .info-box h3 {
+            margin-bottom: 15px;
+            color: #ff9800;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            padding-bottom: 5px;
+        }
+        
+        .solution-box {
+            background: rgba(255, 152, 0, 0.2);
+            border-left: 4px solid #ff9800;
+            padding: 20px;
+            border-radius: 5px;
+        }
+        
+        .solution-box h3 {
+            color: #ff9800;
+            margin-bottom: 10px;
+        }
+        
+        footer {
+            text-align: center;
+            margin-top: 20px;
+            padding: 20px;
+            opacity: 0.8;
+            font-size: 0.9rem;
+        }
+        
+        /* 新增样式：地址序号 */
+        .address-index {
+            display: inline-block;
+            min-width: 25px;
+            height: 25px;
+            background: rgba(255, 152, 0, 0.7);
+            color: white;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 25px;
+            font-size: 0.8rem;
+            margin-right: 10px;
+            font-weight: bold;
+        }
+        
+        .address-item.active .address-index {
+            background: #ff9800;
+        }
+        
+        .address-item.valid .address-index {
+            background: rgba(76, 175, 80, 0.7);
+        }
+        
+        .address-item.active.valid .address-index {
+            background: #ff9800;
+        }
+        
+        .address-item.error .address-index {
+            background: rgba(244, 67, 54, 0.7);
+        }
+        
+        @media (max-width: 1200px) {
+            .main-content {
+                flex-direction: column;
+            }
+            
+            .address-section {
+                max-width: 100%;
+            }
+            
+            .video-container {
+                padding-bottom: 56.25%; /* 保持16:9宽高比 */
+            }
+        }
+        
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 1.8rem;
+            }
+            
+            .address-controls {
+                flex-direction: column;
+            }
+            
+            .controls {
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+            
+            .progress-container {
+                order: 1;
+                width: 100%;
+                margin: 10px 0;
+            }
+            
+            .info-row {
+                flex-direction: column;
+            }
+            
+            .address-list {
+                max-height: 300px; /* 移动端调整最大高度 */
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>M3U8直播播放器</h1>
+            <p class="subtitle">点击直接播放 | 完整播放控制 | 导出有效内容 | 导入文件</p>
+        </header>
+        
+        <div class="main-content">
+            <div class="player-section">
+                <div class="video-container">
+                    <video id="videoPlayer" crossorigin="anonymous">
+                        您的浏览器不支持HTML5视频播放
+                    </video>
+                    <div class="loading-overlay" id="loadingOverlay" style="display: none;">
+                        <div class="spinner"></div>
+                        <p id="loadingText">正在加载直播流...</p>
+                        <div class="loading-controls">
+                            <button id="retryBtn" class="retry">重试</button>
+                            <button id="cancelBtn" class="cancel">取消</button>
+                        </div>
+                    </div>
+                    <div class="controls">
+                        <button class="play-btn" id="playBtn">播放</button>
+                        <button class="skip-btn" id="rewindBtn">快退5秒</button>
+                        <div class="progress-container">
+                            <div class="progress-bar"></div>
+                        </div>
+                        <button class="skip-btn" id="forwardBtn">快进5秒</button>
+                        <div class="volume-container">
+                            <span>音量</span>
+                            <input type="range" class="volume-slider" min="0" max="1" step="0.1" value="1">
+                        </div>
+                        <button class="fullscreen-btn" id="fullscreenBtn">全屏</button>
+                    </div>
+                </div>
+                
+                <div class="status" id="status">等待选择直播地址</div>
+                
+                <div class="solution-box">
+                    <h3>功能特点</h3>
+                    <ul style="margin-left: 20px; margin-top: 10px;">
+                        <li><strong>点击直接播放</strong> - 点击地址列表中的地址后自动播放</li>
+                        <li><strong>完整播放控制</strong> - 播放/暂停、快进5秒、快退5秒、进度条、音量、全屏</li>
+                        <li><strong>智能地址提取</strong> - 从粘贴内容中自动提取M3U8地址</li>
+                        <li><strong>文件导入功能</strong> - 从TXT文件导入并自动识别M3U8链接</li>
+                        <li><strong>导出有效内容</strong> - 只导出已验证播放成功的原始内容</li>
+                        <li><strong>导出带标记内容</strong> - 导出包含状态标记的内容</li>
+                        <li><strong>加载超时处理</strong> - 长时间加载时提供取消和重试选项</li>
+                        <li><strong>精确进度控制</strong> - 修复了进度条跳转不准确的问题</li>
+                        <li><strong>带序号地址列表</strong> - 清晰显示序号，支持滚动查看</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="address-section">
+                <div class="address-list-container">
+                    <h3>地址列表管理</h3>
+                    
+                    <div class="address-controls">
+                        <button id="pasteBtn">批量粘贴</button>
+                        <button id="addFromTextareaBtn">智能提取</button>
+                        <div class="file-input-container">
+                            <button id="importFileBtn" class="import-file">导入文件</button>
+                            <input type="file" id="fileInput" accept=".txt" style="display: none;">
+                        </div>
+                        <button id="exportBtn" class="export">导出全部</button>
+                        <button id="exportValidBtn" class="export-valid">导出有效</button>
+                        <button id="exportMarkedBtn" class="export-marked">导出带标记</button>
+                        <button id="clearListBtn" class="clear">清空</button>
+                    </div>
+                    
+                    <div class="export-options">
+                        <label>
+                            <input type="radio" name="exportType" value="original" checked> 导出原始内容
+                        </label>
+                        <label>
+                            <input type="radio" name="exportType" value="marked"> 导出带标记内容
+                        </label>
+                    </div>
+                    
+                    <textarea id="addressTextarea" placeholder="粘贴多个M3U8地址，每行一个。系统会保留原始内容并智能提取地址。"></textarea>
+                    
+                    <div class="address-list" id="addressList">
+                        <!-- 地址列表将在这里动态生成 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="info-section">
+            <div class="info-row">
+                <div class="info-box">
+                    <h3>使用说明</h3>
+                    <p>1. 粘贴包含多个地址的文本到上方区域</p>
+                    <p>2. 点击"智能提取"自动识别有效地址</p>
+                    <p>3. 点击"导入文件"从本地文件导入地址</p>
+                    <p>4. 点击列表中的地址可直接播放</p>
+                    <p>5. 使用播放控制按钮控制播放</p>
+                    <p>6. 成功播放的地址会被标记为有效</p>
+                    <p>7. 使用"导出有效"只导出已验证的内容</p>
+                    <p>8. 使用"导出带标记"导出包含状态标记的内容</p>
+                    <p>9. 长时间加载时可取消或重试</p>
+                    <p>10. 地址列表带序号，支持滚动查看</p>
+                </div>
+                
+                <div class="info-box">
+                    <h3>播放控制</h3>
+                    <p>? 播放/暂停 - 控制视频播放状态</p>
+                    <p>? 快退5秒 - 向后跳转5秒</p>
+                    <p>? 快进5秒 - 向前跳转5秒</p>
+                    <p>? 进度条 - 点击任意位置跳转（已修复跳转精度）</p>
+                    <p>? 音量控制 - 调整播放音量</p>
+                    <p>? 全屏 - 进入全屏播放模式</p>
+                    <p>? 取消加载 - 长时间加载时取消</p>
+                    <p>? 重试 - 重新尝试加载当前地址</p>
+                </div>
+            </div>
+        </div>
+        
+        <footer>
+            <p>M3U8直播播放器 &copy; 2023 | 基于HTML5 Video和HLS.js技术</p>
+        </footer>
+    </div>
+
+    <!-- 引入HLS.js库 -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // 原有JavaScript代码保持不变，只修改renderAddressList函数
+            const video = document.getElementById('videoPlayer');
+            const playBtn = document.getElementById('playBtn');
+            const fullscreenBtn = document.getElementById('fullscreenBtn');
+            const rewindBtn = document.getElementById('rewindBtn');
+            const forwardBtn = document.getElementById('forwardBtn');
+            const volumeSlider = document.querySelector('.volume-slider');
+            const progressContainer = document.querySelector('.progress-container');
+            const progressBar = document.querySelector('.progress-bar');
+            const status = document.getElementById('status');
+            const loadingOverlay = document.getElementById('loadingOverlay');
+            const loadingText = document.getElementById('loadingText');
+            const retryBtn = document.getElementById('retryBtn');
+            const cancelBtn = document.getElementById('cancelBtn');
+            
+            // 地址列表相关元素
+            const addressTextarea = document.getElementById('addressTextarea');
+            const pasteBtn = document.getElementById('pasteBtn');
+            const clearListBtn = document.getElementById('clearListBtn');
+            const addFromTextareaBtn = document.getElementById('addFromTextareaBtn');
+            const importFileBtn = document.getElementById('importFileBtn');
+            const fileInput = document.getElementById('fileInput');
+            const exportBtn = document.getElementById('exportBtn');
+            const exportValidBtn = document.getElementById('exportValidBtn');
+            const exportMarkedBtn = document.getElementById('exportMarkedBtn');
+            const addressList = document.getElementById('addressList');
+            const exportTypeRadios = document.querySelectorAll('input[name="exportType"]');
+            
+            let hls = null;
+            let isPlaying = false;
+            let addresses = []; // 存储地址列表
+            let currentAddressIndex = null; // 当前播放的地址索引
+            let currentUrl = null; // 当前加载的URL
+            let loadingTimeout = null; // 加载超时计时器
+            let loadingStartTime = null; // 加载开始时间
+            
+            // 从本地存储加载地址列表
+            loadAddressesFromStorage();
+            
+            // 播放/暂停控制
+            playBtn.addEventListener('click', function() {
+                if (video.src || hls) {
+                    if (video.paused) {
+                        video.play().then(() => {
+                            playBtn.textContent = '暂停';
+                            isPlaying = true;
+                            status.textContent = '直播播放中...';
+                            status.className = 'status playing';
+                        }).catch(e => {
+                            console.error('播放失败:', e);
+                            status.textContent = '播放失败: ' + e.message;
+                            status.className = 'status error';
+                        });
+                    } else {
+                        video.pause();
+                        playBtn.textContent = '播放';
+                        isPlaying = false;
+                        status.textContent = '直播已暂停';
+                        status.className = 'status';
+                    }
+                }
+            });
+            
+            // 快退5秒
+            rewindBtn.addEventListener('click', function() {
+                if (video.src || hls) {
+                    video.currentTime = Math.max(0, video.currentTime - 5);
+                }
+            });
+            
+            // 快进5秒
+            forwardBtn.addEventListener('click', function() {
+                if (video.src || hls) {
+                    video.currentTime = Math.min(video.duration, video.currentTime + 5);
+                }
+            });
+            
+            // 视频开始播放时标记为有效
+            video.addEventListener('playing', function() {
+                if (currentAddressIndex !== null) {
+                    addresses[currentAddressIndex].valid = true;
+                    addresses[currentAddressIndex].error = false; // 清除错误状态
+                    saveAddressesToStorage();
+                    renderAddressList();
+                    status.textContent = '直播播放中...';
+                    status.className = 'status playing';
+                    
+                    // 清除加载超时
+                    clearLoadingTimeout();
+                }
+            });
+            
+            // 音量控制
+            volumeSlider.addEventListener('input', function() {
+                video.volume = volumeSlider.value;
+            });
+            
+            // 全屏控制
+            fullscreenBtn.addEventListener('click', function() {
+                if (video.requestFullscreen) {
+                    video.requestFullscreen();
+                } else if (video.mozRequestFullScreen) {
+                    video.mozRequestFullScreen();
+                } else if (video.webkitRequestFullscreen) {
+                    video.webkitRequestfullscreen();
+                } else if (video.msRequestFullscreen) {
+                    video.msRequestFullscreen();
+                }
+            });
+            
+            // 进度条控制 - 修复版
+            progressContainer.addEventListener('click', function(e) {
+                if (video.duration) {
+                    // 获取进度条相对于视口的位置
+                    const rect = progressContainer.getBoundingClientRect();
+                    // 计算点击位置在进度条上的百分比
+                    const pos = (e.clientX - rect.left) / rect.width;
+                    // 设置视频当前时间
+                    video.currentTime = pos * video.duration;
+                }
+            });
+            
+            // 视频时间更新
+            video.addEventListener('timeupdate', function() {
+                if (video.duration) {
+                    const value = (video.currentTime / video.duration) * 100;
+                    progressBar.style.width = value + '%';
+                }
+            });
+            
+            // 重试按钮
+            retryBtn.addEventListener('click', function() {
+                if (currentUrl && currentAddressIndex !== null) {
+                    loadStream(currentUrl, currentAddressIndex);
+                }
+            });
+            
+            // 取消按钮
+            cancelBtn.addEventListener('click', function() {
+                cancelLoading();
+                status.textContent = '加载已取消';
+                status.className = 'status';
+            });
+            
+            // 批量粘贴地址
+            pasteBtn.addEventListener('click', function() {
+                navigator.clipboard.readText().then(text => {
+                    addressTextarea.value = text;
+                }).catch(err => {
+                    console.error('无法读取剪贴板: ', err);
+                    alert('无法访问剪贴板，请手动粘贴地址');
+                });
+            });
+            
+            // 清空地址列表
+            clearListBtn.addEventListener('click', function() {
+                if (confirm('确定要清空地址列表吗？')) {
+                    addresses = [];
+                    currentAddressIndex = null;
+                    saveAddressesToStorage();
+                    renderAddressList();
+                }
+            });
+            
+            // 文件导入功能
+            importFileBtn.addEventListener('click', function() {
+                fileInput.click();
+            });
+            
+            fileInput.addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                // 检查文件类型
+                if (!file.name.toLowerCase().endsWith('.txt')) {
+                    alert('请选择TXT文件');
+                    return;
+                }
+                
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const content = e.target.result;
+                    addressTextarea.value = content;
+                    // 自动执行智能提取
+                    addFromTextareaBtn.click();
+                    // 重置文件输入
+                    fileInput.value = '';
+                };
+                reader.onerror = function() {
+                    alert('文件读取失败，请重试');
+                };
+                reader.readAsText(file);
+            });
+            
+            // 获取当前选择的导出类型
+            function getExportType() {
+                for (const radio of exportTypeRadios) {
+                    if (radio.checked) {
+                        return radio.value;
+                    }
+                }
+                return 'original'; // 默认导出原始内容
+            }
+            
+            // 导出全部内容 - 支持原始内容和带标记内容
+            exportBtn.addEventListener('click', function() {
+                if (addresses.length === 0) {
+                    alert('没有内容可以导出');
+                    return;
+                }
+                
+                const exportType = getExportType();
+                let text, filename;
+                
+                if (exportType === 'original') {
+                    // 导出原始内容
+                    text = addresses.map(addr => addr.raw).join('\n');
+                    filename = 'M3U8地址完整列表.txt';
+                } else {
+                    // 导出带标记内容
+                    text = addresses.map(addr => {
+                        let prefix = '';
+                        if (addr.valid) prefix = '[有效] ';
+                        else if (addr.error) prefix = '[错误] ';
+                        else prefix = '[未验证] ';
+                        return prefix + addr.raw;
+                    }).join('\n');
+                    filename = 'M3U8地址完整列表(带标记).txt';
+                }
+                
+                const blob = new Blob([text], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                alert(`成功导出 ${addresses.length} 条内容`);
+            });
+            
+            // 导出有效内容 - 支持原始内容和带标记内容
+            exportValidBtn.addEventListener('click', function() {
+                const validAddresses = addresses.filter(addr => addr.valid);
+                
+                if (validAddresses.length === 0) {
+                    alert('没有已验证的有效地址可以导出');
+                    return;
+                }
+                
+                const exportType = getExportType();
+                let text, filename;
+                
+                if (exportType === 'original') {
+                    // 导出有效的原始内容
+                    text = validAddresses.map(addr => addr.raw).join('\n');
+                    filename = '已验证M3U8地址列表.txt';
+                } else {
+                    // 导出有效的带标记内容
+                    text = validAddresses.map(addr => '[有效] ' + addr.raw).join('\n');
+                    filename = '已验证M3U8地址列表(带标记).txt';
+                }
+                
+                const blob = new Blob([text], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                alert(`成功导出 ${validAddresses.length} 条已验证的有效内容`);
+            });
+            
+            // 导出带标记内容 - 始终导出带标记的内容
+            exportMarkedBtn.addEventListener('click', function() {
+                if (addresses.length === 0) {
+                    alert('没有内容可以导出');
+                    return;
+                }
+                
+                const text = addresses.map(addr => {
+                    let prefix = '';
+                    if (addr.valid) prefix = '[有效] ';
+                    else if (addr.error) prefix = '[错误] ';
+                    else prefix = '[未验证] ';
+                    return prefix + addr.raw;
+                }).join('\n');
+                
+                const blob = new Blob([text], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'M3U8地址列表(带标记).txt';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                alert(`成功导出 ${addresses.length} 条带标记内容`);
+            });
+            
+            // 从文本区域智能提取并添加地址到列表
+            addFromTextareaBtn.addEventListener('click', function() {
+                const text = addressTextarea.value.trim();
+                if (!text) {
+                    alert('请输入包含地址的文本');
+                    return;
+                }
+                
+                const lines = text.split('\n');
+                let addedCount = 0;
+                
+                lines.forEach(line => {
+                    const rawText = line.trim();
+                    if (!rawText) return;
+                    
+                    // 检查是否已存在相同的原始文本
+                    if (addresses.some(addr => addr.raw === rawText)) {
+                        return;
+                    }
+                    
+                    // 尝试提取M3U8地址
+                    let extractedUrl = null;
+                    
+                    // 使用正则表达式提取M3U8地址
+                    const urlRegex = /(https?:\/\/[^\s]+\.m3u8[^\s]*)/gi;
+                    const matches = rawText.match(urlRegex);
+                    
+                    if (matches && matches.length > 0) {
+                        extractedUrl = matches[0];
+                    } else {
+                        // 如果没有找到M3U8地址，尝试查找包含m3u8的URL
+                        const words = rawText.split(/\s+/);
+                        for (const word of words) {
+                            if (word.includes('.m3u8') && word.startsWith('http')) {
+                                // 清理URL，移除可能的多余字符
+                                let cleanUrl = word;
+                                if (cleanUrl.includes('"') || cleanUrl.includes("'")) {
+                                    cleanUrl = cleanUrl.replace(/["']/g, '');
+                                }
+                                if (cleanUrl.includes(',')) {
+                                    cleanUrl = cleanUrl.split(',')[0];
+                                }
+                                extractedUrl = cleanUrl;
+                                break;
+                            }
+                        }
+                    }
+                    
+                    addresses.push({
+                        raw: rawText,
+                        url: extractedUrl,
+                        valid: false,
+                        error: false
+                    });
+                    addedCount++;
+                });
+                
+                saveAddressesToStorage();
+                renderAddressList();
+                addressTextarea.value = '';
+                
+                alert(`成功添加 ${addedCount} 条内容到列表`);
+            });
+            // ... 其他代码保持不变 ...
+            
+            // 渲染地址列表 - 修改版：添加序号
+            function renderAddressList() {
+                addressList.innerHTML = '';
+                
+                if (addresses.length === 0) {
+                    addressList.innerHTML = '<div class="address-item" style="justify-content: center; color: rgba(255,255,255,0.5);">地址列表为空</div>';
+                    return;
+                }
+                
+                addresses.forEach((address, index) => {
+                    const addressItem = document.createElement('div');
+                    addressItem.className = 'address-item';
+                    
+                    // 设置有效状态
+                    if (address.valid) {
+                        addressItem.classList.add('valid');
+                    }
+                    
+                    // 设置错误状态
+                    if (address.error) {
+                        addressItem.classList.add('error');
+                    }
+                    
+                    // 设置当前播放状态
+                    if (index === currentAddressIndex) {
+                        addressItem.classList.add('active');
+                    }
+                    
+                    // 添加序号显示
+                    const indexNumber = index + 1;
+                    
+                    addressItem.innerHTML = `
+                        <div class="address-content">
+                            <div class="address-text" title="${address.raw}">
+                                <span class="address-index">${indexNumber}</span>
+                                ${address.valid ? '<span class="valid-indicator">?</span>' : ''}
+                                ${address.error ? '<span class="error-indicator">?</span>' : ''}
+                                ${address.raw}
+                            </div>
+                            <div class="address-actions">
+                                ${address.url ? '<button class="play-address" title="播放此地址">?</button>' : ''}
+                                <button class="delete-address" title="删除此地址">×</button>
+                            </div>
+                        </div>
+                        <div class="address-details">
+                            <div>
+                                ${address.url ? 
+                                    `<span class="extracted-url">提取地址: ${address.url}</span>` : 
+                                    '<span class="no-url">未提取到M3U8地址</span>'
+                                }
+                            </div>
+                        </div>
+                    `;
+                    
+                    // 播放地址（仅当有提取的URL时）
+                    if (address.url) {
+                        addressItem.querySelector('.play-address').addEventListener('click', function(e) {
+                            e.stopPropagation();
+                            loadStream(address.url, index);
+                        });
+                        
+                        // 点击整行也可以播放（仅当有提取的URL时）
+                        addressItem.addEventListener('click', function() {
+                            if (address.url) {
+                                loadStream(address.url, index);
+                            }
+                        });
+                    }
+                    
+                    // 删除地址
+                    addressItem.querySelector('.delete-address').addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        
+                        // 如果删除的是当前播放的地址，停止播放
+                        if (index === currentAddressIndex) {
+                            cancelLoading();
+                            currentAddressIndex = null;
+                            status.textContent = '已停止播放（地址已被删除）';
+                            status.className = 'status';
+                        }
+                        
+                        addresses.splice(index, 1);
+                        saveAddressesToStorage();
+                        renderAddressList();
+                    });
+                    
+                    addressList.appendChild(addressItem);
+                });
+            }
+            
+            // ... 其他代码保持不变 ...
+            // 从本地存储加载地址列表
+            function loadAddressesFromStorage() {
+                const savedAddresses = localStorage.getItem('m3u8Addresses');
+                if (savedAddresses) {
+                    try {
+                        addresses = JSON.parse(savedAddresses);
+                        renderAddressList();
+                    } catch (e) {
+                        console.error('加载地址列表失败:', e);
+                        addresses = [];
+                    }
+                }
+            }
+            
+            // 保存地址列表到本地存储
+            function saveAddressesToStorage() {
+                localStorage.setItem('m3u8Addresses', JSON.stringify(addresses));
+            }
+            
+            // 清除加载超时
+            function clearLoadingTimeout() {
+                if (loadingTimeout) {
+                    clearTimeout(loadingTimeout);
+                    loadingTimeout = null;
+                }
+            }
+            
+            // 取消加载
+            function cancelLoading() {
+                clearLoadingTimeout();
+                
+                // 如果已经存在HLS实例，先销毁
+                if (hls) {
+                    hls.destroy();
+                    hls = null;
+                }
+                
+                // 清除视频源
+                video.src = '';
+                
+                // 隐藏加载遮罩
+                loadingOverlay.style.display = 'none';
+                
+                // 启用控制按钮
+                playBtn.disabled = false;
+                rewindBtn.disabled = false;
+                forwardBtn.disabled = false;
+            }
+            
+            // 加载直播流
+            function loadStream(url, index) {
+                if (!url) {
+                    status.textContent = '请选择有效的M3U8地址';
+                    status.className = 'status error';
+                    return;
+                }
+                
+                // 取消之前的加载
+                cancelLoading();
+                
+                currentAddressIndex = index;
+                currentUrl = url;
+                status.textContent = '正在加载直播流...';
+                status.className = 'status loading';
+                loadingOverlay.style.display = 'flex';
+                loadingText.textContent = '正在加载直播流...';
+                playBtn.disabled = true;
+                rewindBtn.disabled = true;
+                forwardBtn.disabled = true;
+                
+                // 记录加载开始时间
+                loadingStartTime = Date.now();
+                
+                // 设置加载超时检查
+                loadingTimeout = setTimeout(function() {
+                    const elapsed = Date.now() - loadingStartTime;
+                    loadingText.textContent = `加载时间较长 (${Math.round(elapsed/1000)}秒)，请耐心等待或取消重试`;
+                }, 8000); // 8秒后提示
+                
+                // 重新渲染列表以更新高亮状态
+                renderAddressList();
+                
+                // 检查浏览器是否原生支持HLS
+                if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                    // 原生支持（如Safari）
+                    video.src = url;
+                    
+                    video.addEventListener('loadedmetadata', function() {
+                        clearLoadingTimeout();
+                        loadingOverlay.style.display = 'none';
+                        playBtn.disabled = false;
+                        rewindBtn.disabled = false;
+                        forwardBtn.disabled = false;
+                        status.textContent = '直播流加载完成，自动播放中...';
+                        status.className = 'status playing';
+                        
+                        // 自动播放
+                        video.play().then(() => {
+                            playBtn.textContent = '暂停';
+                            isPlaying = true;
+                            // 注意：这里不标记为有效，等待playing事件触发
+                        }).catch(e => {
+                            console.error('自动播放失败:', e);
+                            playBtn.textContent = '播放';
+                            isPlaying = false;
+                            status.textContent = '直播流加载完成，点击播放开始观看';
+                        });
+                    });
+                    
+                    video.addEventListener('error', function() {
+                        clearLoadingTimeout();
+                        loadingOverlay.style.display = 'none';
+                        playBtn.disabled = false;
+                        rewindBtn.disabled = false;
+                        forwardBtn.disabled = false;
+                        status.textContent = '直播流加载失败，可能是CORS问题';
+                        status.className = 'status error';
+                        
+                        // 标记当前地址为错误状态，但不重置currentAddressIndex
+                        if (currentAddressIndex !== null) {
+                            addresses[currentAddressIndex].error = true;
+                            saveAddressesToStorage();
+                            renderAddressList();
+                        }
+                    });
+                } else if (Hls.isSupported()) {
+                    // 使用HLS.js
+                    hls = new Hls({
+                        debug: false,
+                        enableWorker: false, // 禁用worker以提高兼容性
+                        lowLatencyMode: true,
+                        backBufferLength: 90
+                    });
+                    
+                    hls.loadSource(url);
+                    hls.attachMedia(video);
+                    
+                    hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                        clearLoadingTimeout();
+                        loadingOverlay.style.display = 'none';
+                        playBtn.disabled = false;
+                        rewindBtn.disabled = false;
+                        forwardBtn.disabled = false;
+                        status.textContent = '直播流加载完成，自动播放中...';
+                        status.className = 'status playing';
+                        
+                        // 自动播放
+                        video.play().then(() => {
+                            playBtn.textContent = '暂停';
+                            isPlaying = true;
+                            // 注意：这里不标记为有效，等待playing事件触发
+                        }).catch(e => {
+                            console.error('自动播放失败:', e);
+                            playBtn.textContent = '播放';
+                            isPlaying = false;
+                            status.textContent = '直播流加载完成，点击播放开始观看';
+                        });
+                    });
+                    
+                    hls.on(Hls.Events.ERROR, function(event, data) {
+                        console.error('HLS错误:', data);
+                        if (data.fatal) {
+                            clearLoadingTimeout();
+                            switch(data.type) {
+                                case Hls.ErrorTypes.NETWORK_ERROR:
+                                    status.textContent = '网络错误：无法加载直播流，可能是CORS问题';
+                                    break;
+                                case Hls.ErrorTypes.MEDIA_ERROR:
+                                    status.textContent = '媒体错误：直播流格式可能不正确';
+                                    hls.recoverMediaError();
+                                    break;
+                                default:
+                                    status.textContent = '无法加载直播流，请检查地址是否正确';
+                                    break;
+                            }
+                            loadingOverlay.style.display = 'none';
+                            playBtn.disabled = false;
+                            rewindBtn.disabled = false;
+                            forwardBtn.disabled = false;
+                            status.className = 'status error';
+                            
+                            // 标记当前地址为错误状态，但不重置currentAddressIndex
+                            if (currentAddressIndex !== null) {
+                                addresses[currentAddressIndex].error = true;
+                                saveAddressesToStorage();
+                                renderAddressList();
+                            }
+                        }
+                    });
+                } else {
+                    clearLoadingTimeout();
+                    loadingOverlay.style.display = 'none';
+                    playBtn.disabled = false;
+                    rewindBtn.disabled = false;
+                    forwardBtn.disabled = false;
+                    status.textContent = '您的浏览器不支持播放M3U8直播流';
+                    status.className = 'status error';
+                    
+                    // 标记当前地址为错误状态，但不重置currentAddressIndex
+                    if (currentAddressIndex !== null) {
+                        addresses[currentAddressIndex].error = true;
+                        saveAddressesToStorage();
+                        renderAddressList();
+                    }
+                }
+            }
+            
+            // 添加一些示例内容到列表
+            if (addresses.length === 0) {
+                addresses = [
+                    {
+                        raw: "测试直播1 - https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                        url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+                        valid: false,
+                        error: false
+                    },
+                    {
+                        raw: "测试直播2 - https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8",
+                        url: "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8",
+                        valid: false,
+                        error: false
+                    },
+                    {
+                        raw: "测试直播3 - https://mnmedias.api.telequebec.tv/m3u8/29880.m3u8",
+                        url: "https://mnmedias.api.telequebec.tv/m3u8/29880.m3u8",
+                        valid: false,
+                        error: false
+                    },
+                    {
+                        raw: "这是一个无效的示例，不包含M3U8地址",
+                        url: null,
+                        valid: false,
+                        error: false
+                    }
+                ];
+                saveAddressesToStorage();
+                renderAddressList();
+            }
+        });
+    </script>
+</body>
+</html>
